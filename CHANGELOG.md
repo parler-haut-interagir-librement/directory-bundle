@@ -4,6 +4,35 @@ All notable changes to `phil/directory-bundle` will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.3.0-alpha - 2026-12-01
+
+### Changed
+
+- Requires `phil/address-bundle` 0.2, `phil/contact-bundle` 0.2 and `phil/ddd-bundle` 0.3, the minor versions published
+  on 2026-12-01, and no earlier ones.
+- `ListingId` uses the concrete `IdentifierType` of `phil/ddd-bundle`, registered under the name of its class:
+  `ListingIdType` and the type name `phil_directory_listing_id` go, and the `id` column of a listing names no type.
+  The bundle tags `ListingId` and runs the pass that registers it.
+- Requires `symfony/serializer`, `symfony/property-access` and `symfony/property-info` 8.2: the pages read their query
+  string with `#[MapQueryString]`, and need the Serializer of FrameworkBundle, on whenever `symfony/serializer` is
+  installed.
+- The list of a genre reads `?page=` into `PageQuery` with `#[MapQueryString]` and `skip_invalid_attributes`: a value
+  that is not a whole number (`?page=abc`, `?page=0`, `?page=-3`) shows the first page instead of answering 404; a page
+  above 999 999 999 reads as that bound, and a page past the last still answers 404.
+
+### Security
+
+- Requires `phil/contact` 0.1.1-alpha, which no longer accepts the vulnerable versions of its own dependencies; earlier
+  versions are no longer accepted.
+- Requires `phil/content-bundle` 0.4, the minor version published on 2026-12-01: 0.3.0-alpha, which signed preview links
+  under the secret itself and accepted a vulnerable `twig/twig` until 0.3.1-alpha, is no longer accepted.
+- Requires `phil/geo` 0.1.1-alpha, which puts a timeout on its HTTP adapters and no longer sends a private address to
+  ipstack; earlier versions are no longer accepted.
+- Requires `phil/geo-bundle` 0.1.3-alpha, which puts the timeouts of `phil_geo.http` on its geocoders and on ipstack,
+  and no longer accepts the vulnerable versions of its own dependencies; earlier versions are no longer accepted.
+- Requires `phil/sitemap` 0.1.1-alpha, which reads an address as a browser does, so that a user name no longer passes
+  for the host; earlier versions are no longer accepted.
+
 ## 0.2.2-alpha - 2026-11-26
 
 ### Changed

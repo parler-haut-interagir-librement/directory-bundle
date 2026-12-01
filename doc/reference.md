@@ -17,7 +17,6 @@
 | `Application\UserErasure` | interface | Erases a user's identifier from the listings and their versions |
 | `Application\RelatedLookup` | interface | The listings of a genre whose live rows name a listing under a relation |
 | `Application\Capability\*Pipeline` | data mapper, merger, normalizer | The five capabilities in content-bundle |
-| `Infrastructure\Doctrine\ListingIdType` | Doctrine type | `phil_directory_listing_id` |
 | `Infrastructure\Doctrine\BinaryKeysListener` | listener | `genre`, `author` and `edited_by` in `utf8mb4_bin` on MySQL and MariaDB, at the ORM's `loadClassMetadata` after the mapping listener of content-bundle ([installation.md](installation.md#collation-of-the-keys)) |
 | `Infrastructure\Doctrine\*CapabilityMapping` | capability mapping | The columns of the five capabilities |
 | `Infrastructure\Doctrine\DoctrineUserErasure` | `final readonly class` | `UserErasure` on the Doctrine ORM |
@@ -26,6 +25,7 @@
 | `Infrastructure\Security\ListingVoter` | voter | `phil_directory.edit`, `.editors`, `.publish` |
 | `Infrastructure\Form\ListingType`, `EditorsType` | form types | A listing; its editors and who finds it |
 | `Infrastructure\Http\DirectoryController` | controller | The seven pages |
+| `Infrastructure\Http\PageQuery` | value object | The page of a list, read from the query string by `#[MapQueryString]` within its bounds |
 | `Infrastructure\Routing\DirectoryRoutes` | route loader | `phil_directory` |
 | `Infrastructure\Sitemap\DirectoryUrlProvider` | URL provider | One sitemap section per genre |
 | `Infrastructure\DependencyInjection\DirectoryServices` | `final class` | Registers the services |

@@ -16,6 +16,8 @@ use Phil\DirectoryBundle\Application\ListingVersion;
 use Phil\DirectoryBundle\Application\RelatedListings;
 use Phil\DirectoryBundle\Application\Relation;
 use Phil\DirectoryBundle\Domain\Exception\ListingRefused;
+use Phil\DirectoryBundle\Domain\Model\Listing;
+use Phil\DirectoryBundle\Domain\ValueObject\ListingId;
 use Phil\DirectoryBundle\Infrastructure\Doctrine\BinaryKeysListener;
 use Phil\DirectoryBundle\Infrastructure\Doctrine\DoctrineRelatedLookup;
 use Phil\DirectoryBundle\Infrastructure\Sitemap\DirectoryUrlProvider;
@@ -73,6 +75,17 @@ final class DirectoryBundleTest extends WebTestCase
         )));
 
         self::assertSame([DimensionContentMappingListener::class, BinaryKeysListener::class], $order);
+    }
+
+    /**
+     * The identifier column of a listing names no type: it gets the one of its class.
+     */
+    public function testTheIdentifierOfAListingMapsToTheTypeOfItsClass(): void
+    {
+        $manager = $this->service('doctrine.orm.entity_manager');
+        self::assertInstanceOf(EntityManagerInterface::class, $manager);
+
+        self::assertSame(ListingId::class, $manager->getClassMetadata(Listing::class)->getTypeOfField('id'));
     }
 
     private function signIn(?string $user, string $role = 'ROLE_USER'): void
@@ -241,12 +254,17 @@ final class DirectoryBundleTest extends WebTestCase
         self::assertSame(['/balados'], $this->client->getCrawler()->filter('nav.phil-directory-pages a[rel="prev"]')->each(static fn (Crawler $link): string => (string) $link->attr('href')));
         self::assertSelectorNotExists('nav.phil-directory-pages a[rel="next"]');
 
-        $this->client->request('GET', '/balados?page=3');
-        self::assertResponseStatusCodeSame(404);
-        $this->client->request('GET', '/balados?page=nope');
-        self::assertResponseStatusCodeSame(404);
-        $this->client->request('GET', '/balados?page=0');
-        self::assertResponseStatusCodeSame(404);
+        foreach (['3', '99999', '99999999999999999999'] as $page) {
+            $this->client->request('GET', '/balados?page='.$page);
+            self::assertResponseStatusCodeSame(404, 'a page past the last: '.$page);
+        }
+
+        foreach (['nope', '0', '-3', '', '%5B%5D=2'] as $page) {
+            $this->client->request('GET', '/balados?page='.$page);
+            self::assertResponseIsSuccessful('not a page, the first: '.$page);
+            self::assertSame(['Abeille', 'Bourdon'], $this->client->getCrawler()->filter('ul.phil-directory li a')->each(static fn (Crawler $link): string => $link->text()));
+        }
+
         $this->client->request('GET', '/terrains');
         self::assertSelectorTextContains('ul.phil-directory', 'Aucune fiche');
 
