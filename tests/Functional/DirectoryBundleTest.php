@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phil\DirectoryBundle\Tests\Functional;
 
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Events;
 use Doctrine\ORM\Tools\SchemaTool;
 use Override;
@@ -17,15 +18,19 @@ use Phil\DirectoryBundle\Application\RelatedListings;
 use Phil\DirectoryBundle\Application\Relation;
 use Phil\DirectoryBundle\Domain\Exception\ListingRefused;
 use Phil\DirectoryBundle\Domain\Model\Listing;
+use Phil\DirectoryBundle\Domain\Model\ListingDimension;
 use Phil\DirectoryBundle\Domain\ValueObject\ListingId;
 use Phil\DirectoryBundle\Infrastructure\Doctrine\BinaryKeysListener;
 use Phil\DirectoryBundle\Infrastructure\Doctrine\DoctrineRelatedLookup;
+use Phil\DirectoryBundle\Infrastructure\Doctrine\DoctrineUserErasure;
 use Phil\DirectoryBundle\Infrastructure\Sitemap\DirectoryUrlProvider;
 use Phil\DirectoryBundle\PhilDirectoryBundle;
 use Phil\DirectoryBundle\Tests\Functional\App\TestKernel;
 use Phil\IndexingConsent\Indexing;
 use Phil\IndexingConsent\IndexingPolicy;
 use Phil\IndexingConsent\Reader;
+use Phil\PrivacyBundle\Infrastructure\Testing\AssertsRawErasure;
+use Phil\PrivacyBundle\Infrastructure\Testing\PersonalColumns;
 use Phil\Sitemap\Sitemap;
 use Phil\Sitemap\Url;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -39,6 +44,8 @@ use Symfony\Component\Security\Core\User\InMemoryUser;
 #[CoversClass(PhilDirectoryBundle::class)]
 final class DirectoryBundleTest extends WebTestCase
 {
+    use AssertsRawErasure;
+
     private KernelBrowser $client;
 
     #[Override]
@@ -302,6 +309,102 @@ final class DirectoryBundleTest extends WebTestCase
         self::assertSame([null, null, null], array_map(static fn (ListingVersion $version): ?string => $version->editedBy, $directory->history($listing, 'fr')));
         self::assertSame(0, $directory->eraseUser('ada'));
         self::assertSame('Les Rôlistes du jeudi', $directory->draft($listing, 'fr')['excerptTitle']);
+    }
+
+    /**
+     * Read in the raw rows: the account is no longer the author of a listing, among its editors, nor the editor of a
+     * version, and the other account stays.
+     */
+    public function testAnErasedUserLeavesNothingOfItInTheRawRows(): void
+    {
+        $directory = $this->service(Directory::class);
+        $manager = $this->service('doctrine.orm.entity_manager');
+        self::assertInstanceOf(Directory::class, $directory);
+        self::assertInstanceOf(EntityManagerInterface::class, $manager);
+        $admin = new Actor('admin', true);
+        $written = $directory->create('podcast', 'fr', ['excerptTitle' => 'Les Rôlistes', 'slug' => 'les-rolistes'], new Actor('ada-lovelace'));
+        $edited = $directory->create('podcast', 'fr', ['excerptTitle' => 'Le Donjon', 'slug' => 'le-donjon'], new Actor('grace-hopper'));
+        $directory->addEditor($edited, 'ada-lovelace', new Actor('grace-hopper'));
+        $directory->publish($edited, 'fr', $admin);
+        $directory->edit($edited, 'fr', ['excerptTitle' => 'Le Donjon du mardi'], new Actor('ada-lovelace'));
+
+        $connection = $manager->getConnection();
+
+        $before = self::personalValuesBefore(
+            $connection,
+            PersonalColumns::named('listings', 'phil_directory_listing', ['author'], ['author' => 'ada-lovelace']),
+            PersonalColumns::named('listings', 'phil_directory_listing', ['editors'], ['author' => 'grace-hopper']),
+            PersonalColumns::named('versions', 'phil_directory_listing_dimension', ['edited_by'], ['edited_by' => 'ada-lovelace']),
+        );
+        $directory->eraseUser('ada-lovelace');
+
+        self::assertNoPersonalValueSurvives($connection, $before);
+        self::assertSame([], $directory->listing($edited)->editors());
+        self::assertNull($directory->listing($written)->author());
+        self::assertSame('grace-hopper', $directory->listing($edited)->author());
+    }
+
+    /**
+     * A directory larger than a batch is erased with a unit of work that stays within one batch, flushed batch after
+     * batch; the listing and the version the caller held before stay managed, and its own change to them is kept.
+     */
+    public function testALargeDirectoryIsErasedBatchByBatchAndTheCallersEntitiesStayManaged(): void
+    {
+        $directory = $this->service(Directory::class);
+        $manager = $this->service('doctrine.orm.entity_manager');
+        self::assertInstanceOf(Directory::class, $directory);
+        self::assertInstanceOf(EntityManagerInterface::class, $manager);
+        $held = $directory->create('podcast', 'fr', ['excerptTitle' => 'Les Rôlistes', 'slug' => 'les-rolistes'], new Actor('ada'));
+        $count = 2 * DoctrineUserErasure::BATCH + 100;
+
+        for ($i = 0; $i < $count; ++$i) {
+            $listing = new Listing();
+            $listing->assign('podcast', 0 === $i % 2 ? 'ada' : 'grace');
+            $listing->addEditor('ada');
+            $manager->persist($listing);
+        }
+
+        $manager->flush();
+        $manager->clear();
+
+        $listing = $directory->listing($held);
+        $versions = array_values(array_filter($manager->getRepository(ListingDimension::class)->findAll(), static fn (ListingDimension $row): bool => 'ada' === $row->getEditedBy()));
+        self::assertNotSame([], $versions);
+        $version = $versions[0];
+        $listing->addEditor('grace');
+        $managed = $manager->getUnitOfWork()->size();
+        $sizes = new class {
+            /** @var list<int> */
+            public array $sizes = [];
+
+            public function onFlush(OnFlushEventArgs $event): void
+            {
+                $this->sizes[] = $event->getObjectManager()->getUnitOfWork()->size();
+            }
+        };
+        $manager->getEventManager()->addEventListener([Events::onFlush], $sizes);
+
+        try {
+            $changed = $directory->eraseUser('ada');
+        } finally {
+            $manager->getEventManager()->removeEventListener([Events::onFlush], $sizes);
+        }
+
+        self::assertGreaterThan($count, $changed, 'Every listing, and the versions the account wrote.');
+        self::assertGreaterThanOrEqual(3, \count($sizes->sizes), 'Flushed once a batch.');
+        self::assertLessThanOrEqual(DoctrineUserErasure::BATCH + $managed, max([0, ...$sizes->sizes]), 'A batch, and the listing and the versions the caller holds.');
+        self::assertSame($managed, $manager->getUnitOfWork()->size(), 'Only what the caller holds stays managed.');
+        self::assertTrue($manager->contains($listing));
+        self::assertTrue($manager->contains($version));
+        self::assertNull($listing->author());
+        self::assertSame(['grace'], $listing->editors());
+        self::assertNull($version->getEditedBy());
+
+        $connection = $manager->getConnection();
+        self::assertSame([], $connection->fetchFirstColumn("SELECT id FROM phil_directory_listing WHERE author = 'ada' OR editors LIKE '%\"ada\"%'"));
+        self::assertSame([], $connection->fetchFirstColumn("SELECT id FROM phil_directory_listing_dimension WHERE edited_by = 'ada'"));
+        $manager->clear();
+        self::assertSame(['grace'], $directory->listing($held)->editors(), 'The change of the caller is flushed with the erasure.');
     }
 
     /**

@@ -4,6 +4,14 @@ All notable changes to `phil/directory-bundle` will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.3.1-alpha - 2026-12-02
+
+### Fixed
+
+- `DoctrineUserErasure` flushes every 500 listings and versions it walks (`DoctrineUserErasure::BATCH`) and detaches
+  those it loaded, instead of keeping the whole directory in the unit of work until one flush at the end. A listing or a
+  version the caller loaded before `erase()` stays managed, and so does every entity of another class.
+
 ## 0.3.0-alpha - 2026-12-01
 
 ### Changed
