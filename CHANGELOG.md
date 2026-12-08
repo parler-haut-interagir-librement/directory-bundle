@@ -1,8 +1,36 @@
 # Changelog
 
+[Français](CHANGELOG.fr.md)
+
 All notable changes to `phil/directory-bundle` will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
+
+## 0.3.2-alpha - 2026-12-08
+
+### Security
+
+- Requires `phil/address` 0.1.1-alpha, whose `DataImporter` no longer deletes the files a symbolic link points to;
+  earlier versions are no longer accepted.
+- Requires `phil/contact` 0.1.2-alpha, which no longer copies a refused email address into its messages, and checks it
+  with `phil/email-address`; earlier versions are no longer accepted.
+- Requires `phil/geo` 0.1.2-alpha, whose messages no longer name the IP address looked up; earlier versions are no
+  longer accepted.
+- Requires `phil/address-bundle` 0.2.2-alpha, which no longer accepts the versions of `phil/address` before its security
+  fix; earlier versions are no longer accepted.
+- Requires `phil/contact-bundle` 0.2.1-alpha, which no longer accepts the versions of `phil/contact` before its security
+  fix; earlier versions are no longer accepted.
+- Requires `phil/content-bundle` 0.4.1-alpha, which no longer accepts the versions of `phil/markup` before its security
+  fix; earlier versions are no longer accepted.
+- Requires `phil/geo-bundle` 0.1.5-alpha, which no longer accepts the versions of `phil/geo` before its security fix;
+  earlier versions are no longer accepted.
+
+### Changed
+
+- `DirectoryRoutes` takes the identifier of a listing with `Requirement::UUID` of symfony/routing instead of its own
+  expression, now removed: the pages that write a listing are routed only under a UUID of version 1 or 3 to 8 with its
+  RFC 9562 variant, in lowercase, as `ListingId::generate()` draws it; any other value of the same shape, the nil UUID
+  among them, is a 404 of the router rather than of the controller.
 
 ## 0.3.1-alpha - 2026-12-02
 
