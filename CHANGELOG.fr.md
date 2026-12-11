@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=c00c0f239eef10a737e6503130ceb5a000d48c140bf7d0687478b9f06db12cb2 -->
+<!-- phil-dev source-sha256=9784f8b6207a74d9d03aa0e91840947fa9d11a93bda63998cff3f03476c376fa -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -7,9 +7,13 @@ Tous les changements notables de `phil/directory-bundle` sont consignés dans ce
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
 
-## Non publié
+## 0.3.3-alpha - 2026-12-11
 
-La prochaine version est la 0.3.2-alpha.
+### Modifié
+
+- Accepte `phil/geo-bundle` 0.2, la version mineure qu'ouvre sa branche principale, en plus de la 0.1.
+
+## 0.3.2-alpha - 2026-12-08
 
 ### Sécurité
 
