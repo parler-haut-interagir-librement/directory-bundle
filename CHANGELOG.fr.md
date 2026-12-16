@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=9784f8b6207a74d9d03aa0e91840947fa9d11a93bda63998cff3f03476c376fa -->
+<!-- phil-dev source-sha256=0ef7bb836462ea90587e59ccce312fbe85c8b9a33cfad31ae98d541337c2c8e8 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,38 @@
 Tous les changements notables de `phil/directory-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.3.4-alpha - 2026-12-16
+
+### Modifié
+
+- Exige `phil/ddd-bundle` 0.4, la version mineure publiée le 2026-12-15, et aucune plus ancienne.
+- Les dépendances de développement prennent `phil/privacy-bundle` 0.6, la version mineure publiée le 2026-12-11, et
+  aucune plus ancienne.
+
+### Sécurité
+
+- Exige `symfony/form`, `symfony/http-foundation`, `symfony/http-kernel`, `symfony/routing`, `symfony/security-core` et
+  `symfony/serializer` en 8.2.2 : les versions de sécurité de Symfony du 2026-12-16 corrigent les avis sur les versions
+  antérieures, qui ne sont plus acceptées. Les avis corrigés : `symfony/form` `CVE-2026-151734` et `CVE-2026-149616` ;
+  `symfony/http-foundation` `CVE-2026-149603` (élevé), `CVE-2026-149628` (élevé), `CVE-2026-151726` (élevé),
+  `CVE-2026-149601`, `CVE-2026-149602`, `CVE-2026-149622`, `CVE-2026-151222` et `CVE-2026-150267` ;
+  `symfony/http-kernel` `CVE-2026-149617` (élevé), `CVE-2026-149618`, `CVE-2026-149623`, `CVE-2026-149630`,
+  `CVE-2026-149636`, `CVE-2026-149646`, `CVE-2026-150097` et `CVE-2026-151743` ; `symfony/routing` `CVE-2026-149619`,
+  `CVE-2026-149620` et `CVE-2026-149621` ; `symfony/security-core` `CVE-2026-149612`, `CVE-2026-151742` et
+  `CVE-2026-149627` ; `symfony/serializer` `CVE-2026-149609` (élevé), `CVE-2026-149611` (élevé), `CVE-2026-149613`
+  (élevé), `CVE-2026-149614` (élevé), `CVE-2026-151725` (élevé), `CVE-2026-149615` et `CVE-2026-149636`.
+- Exige `phil/address-bundle` 0.2.3-alpha, sa dernière version de sécurité ; les versions antérieures ne sont plus
+  acceptées.
+- Exige `phil/contact-bundle` 0.2.2-alpha, sa dernière version de sécurité ; les versions antérieures ne sont plus
+  acceptées.
+- Exige `phil/content-bundle` 0.4.4-alpha, sa dernière version de sécurité ; les versions antérieures ne sont plus
+  acceptées.
+- Exige `phil/ddd-bundle` 0.4.1-alpha, sa dernière version de sécurité ; les versions antérieures ne sont plus
+  acceptées.
+- Exige `phil/geo-bundle` 0.2.1-alpha, sa dernière version de sécurité ; les versions antérieures ne sont plus
+  acceptées.
+- Exige `phil/contact` 0.1.3-alpha, sa dernière version de sécurité ; les versions antérieures ne sont plus acceptées.
 
 ## 0.3.3-alpha - 2026-12-11
 
