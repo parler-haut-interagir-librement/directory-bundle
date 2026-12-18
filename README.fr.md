@@ -1,5 +1,7 @@
-<!-- phil-dev source-sha256=bc50b0e6ab7ae2782919f49d2c2ba903d25fae646cd6f35e30f36f50f966ca02 -->
+<!-- phil-dev source-sha256=f1c9e24ecaaa7bb39e09cc88842cffe034823a59568d9cb78fbfd07e7a374cd2 -->
 # phil/directory-bundle
+
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/parler-haut-interagir-librement/directory-bundle/badge)](https://scorecard.dev/viewer/?uri=github.com/parler-haut-interagir-librement/directory-bundle)
 
 **Un répertoire de fiches, comme des balados ou des boutiques, que les membres rédigent et que les administrateurs
 publient.**
@@ -80,7 +82,7 @@ phil_directory:
 ## Prérequis
 
 PHP 8.5 ou plus récent ; `phil/content-bundle`, `phil/contact-bundle`, `phil/address-bundle`, `phil/geo-bundle` et
-`phil/ddd-bundle` 0.1 ; `phil/indexing-consent` 0.1 ; Doctrine ORM 3.7 ; Symfony 8.2 (form, routing, security-core) ;
+`phil/ddd-bundle` 0.1 ; `phil/indexing-consent` 0.1 ; Doctrine ORM 3.7 ; Symfony 8.2.2 (form, routing, security-core) ;
 Twig 3.21. `phil/sitemap` énumère les pages lorsque `phil/sitemap-bundle` est installé.
 
 ## Contribuer

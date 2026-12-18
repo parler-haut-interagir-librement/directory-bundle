@@ -6,6 +6,23 @@ All notable changes to `phil/directory-bundle` will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.4.0-alpha - 2026-12-18
+
+### Changed
+
+- Requires `phil/ddd` 0.1 and `phil/ddd-bundle` 0.5: the domain errors, identifiers and events of the bundle come
+  from `Phil\Ddd\…` (`DomainError`, `InvalidValue`…) instead of `Phil\DddBundle\Domain\…`, with no alias. An
+  application that catches them by their former names changes its `use`.
+- Accepts `phil/sitemap` 0.2, the minor version its main branch opens, as well as 0.1.1.
+- Accepts `phil/geo` 0.2, the minor version its main branch opens, as well as 0.1.2.
+- Accepts `phil/geo-bundle` 0.3, the minor version its main branch opens, as well as 0.2.1.
+
+### Security
+
+- Requires `phil/address-bundle` 0.2.4-alpha, its latest security release; earlier versions are no longer accepted.
+- Requires `phil/contact-bundle` 0.2.3-alpha, its latest security release; earlier versions are no longer accepted.
+- Requires `phil/content-bundle` 0.5.0-alpha, its latest security release; earlier versions are no longer accepted.
+
 ## 0.3.4-alpha - 2026-12-16
 
 ### Changed

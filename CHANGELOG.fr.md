@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=0ef7bb836462ea90587e59ccce312fbe85c8b9a33cfad31ae98d541337c2c8e8 -->
+<!-- phil-dev source-sha256=0d518387a9a5129f3b66dbd564f65f55fdb3e0be79643bb33d156d358b540f0b -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,26 @@
 Tous les changements notables de `phil/directory-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.4.0-alpha - 2026-12-18
+
+### Modifié
+
+- Exige `phil/ddd` 0.1 et `phil/ddd-bundle` 0.5 : les erreurs, identifiants et événements du domaine du bundle
+  viennent de `Phil\Ddd\…` (`DomainError`, `InvalidValue`…) au lieu de `Phil\DddBundle\Domain\…`, sans alias. Une
+  application qui les attrape sous leurs anciens noms change ses `use`.
+- Accepte `phil/sitemap` 0.2, la version mineure qu'ouvre sa branche principale, ainsi que 0.1.1.
+- Accepte `phil/geo` 0.2, la version mineure qu'ouvre sa branche principale, ainsi que 0.1.2.
+- Accepte `phil/geo-bundle` 0.3, la version mineure qu'ouvre sa branche principale, ainsi que 0.2.1.
+
+### Sécurité
+
+- Exige `phil/address-bundle` 0.2.4-alpha, son dernier correctif de sécurité ; les versions antérieures ne sont plus
+  acceptées.
+- Exige `phil/contact-bundle` 0.2.3-alpha, son dernier correctif de sécurité ; les versions antérieures ne sont plus
+  acceptées.
+- Exige `phil/content-bundle` 0.5.0-alpha, son dernier correctif de sécurité ; les versions antérieures ne sont plus
+  acceptées.
 
 ## 0.3.4-alpha - 2026-12-16
 

@@ -1,5 +1,7 @@
 # phil/directory-bundle
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/parler-haut-interagir-librement/directory-bundle/badge)](https://scorecard.dev/viewer/?uri=github.com/parler-haut-interagir-librement/directory-bundle)
+
 **A directory of listings, such as podcasts or shops, that members write and administrators publish.**
 
 phil/directory-bundle keeps listings sorted into genres, such as podcasts, local shops or larp sites, in a single
@@ -77,7 +79,7 @@ phil_directory:
 ## Requirements
 
 PHP 8.5 or later; `phil/content-bundle`, `phil/contact-bundle`, `phil/address-bundle`, `phil/geo-bundle` and
-`phil/ddd-bundle` 0.1; `phil/indexing-consent` 0.1; Doctrine ORM 3.7; Symfony 8.2 (form, routing, security-core);
+`phil/ddd-bundle` 0.1; `phil/indexing-consent` 0.1; Doctrine ORM 3.7; Symfony 8.2.2 (form, routing, security-core);
 Twig 3.21. `phil/sitemap` lists the pages when `phil/sitemap-bundle` is installed.
 
 ## Contributing
