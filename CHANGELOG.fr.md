@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=24dcd4c93238f0a99e73831dd0ee7aee39b57b75b21ae0072e96b75d33808341 -->
+<!-- phil-dev source-sha256=109ba5509e8271a40a3eb0afd49cb380f24b1093fa5fdf397eb5913f5f9e378a -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,25 @@
 Tous les changements notables de `phil/directory-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.4.2-alpha - 2026-12-29
+
+### Sécurité
+
+- Exige `phil/content-bundle` 0.6.0-alpha, son dernier correctif de sécurité ; les versions antérieures ne sont plus
+  acceptées.
+
+- Une demande d'accès ou d'effacement de `phil/privacy-bundle` atteint le répertoire : seule une application qui
+  appelait elle-même `Directory::eraseUser()` y effaçait un utilisateur, et rien n'exportait ce qu'il avait écrit. Quand
+  ce bundle est installé, le module `directory` exporte les fiches qu'un utilisateur a rédigées ou modifie et les
+  versions qu'il a signées, et en retire son identifiant. Rien à configurer ; appeler aussi `eraseUser()` ne nuit pas.
+
+### Modifié
+
+- Les dépendances de développement acceptent `phil/privacy-bundle` 0.7, la version mineure qu'ouvre sa branche
+  principale, ainsi que 0.6.
+- Accepte `phil/ddd-bundle` 0.6, la version mineure qu'ouvre sa branche principale, ainsi que 0.5.
+- Les dépendances de développement nomment `phil/bench`, qui exécute les bancs d'essai.
 
 ## 0.4.1-alpha - 2026-12-22
 

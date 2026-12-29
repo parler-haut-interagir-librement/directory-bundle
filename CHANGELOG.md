@@ -6,6 +6,24 @@ All notable changes to `phil/directory-bundle` will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.4.2-alpha - 2026-12-29
+
+### Security
+
+- Requires `phil/content-bundle` 0.6.0-alpha, its latest security release; earlier versions are no longer accepted.
+
+- An access or erasure request of `phil/privacy-bundle` reaches the directory: only an application that called
+  `Directory::eraseUser()` itself erased a user from it, and nothing exported what they wrote. When that bundle is
+  installed, the module `directory` exports the listings a user wrote or edits and the versions they signed, and takes
+  their identifier off them. Nothing to configure; calling `eraseUser()` as well does no harm.
+
+### Changed
+
+- The development requirements accept `phil/privacy-bundle` 0.7, the minor version its main branch opens, as well as
+  0.6.
+- Accepts `phil/ddd-bundle` 0.6, the minor version its main branch opens, as well as 0.5.
+- The development requirements name `phil/bench`, which runs the benchmarks.
+
 ## 0.4.1-alpha - 2026-12-22
 
 ### Security

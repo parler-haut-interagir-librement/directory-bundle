@@ -26,9 +26,9 @@
         "phil/address-bundle": "^0.2.5@dev",
         "phil/contact": "^0.1.3@dev",
         "phil/contact-bundle": "^0.2.4@dev",
-        "phil/content-bundle": "^0.5.1@dev",
+        "phil/content-bundle": "^0.6@dev",
         "phil/ddd": "^0.1@dev",
-        "phil/ddd-bundle": "^0.5@dev",
+        "phil/ddd-bundle": "^0.5@dev || ^0.6@dev",
         "phil/geo": "^0.1.2@dev || ^0.2@dev",
         "phil/geo-bundle": "^0.3.1@dev",
         "phil/indexing-consent": "^0.1@dev",
@@ -49,7 +49,8 @@
     },
     "require-dev": {
         "doctrine/doctrine-bundle": "^3.4",
-        "phil/privacy-bundle": "^0.6@dev",
+        "phil/bench": "^0.1@dev",
+        "phil/privacy-bundle": "^0.6@dev || ^0.7@dev",
         "phpunit/phpunit": "^13.4",
         "psr/log": "^3.0",
         "symfony/browser-kit": "^8.2.2",
@@ -60,6 +61,9 @@
         "symfony/translation": "^8.2",
         "symfony/twig-bridge": "^8.2",
         "symfony/twig-bundle": "^8.2"
+    },
+    "suggest": {
+        "phil/privacy-bundle": "For the listings and the versions a user wrote in the export and the erasure of their data"
     },
     "minimum-stability": "dev",
     "prefer-stable": true,
