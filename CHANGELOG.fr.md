@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=109ba5509e8271a40a3eb0afd49cb380f24b1093fa5fdf397eb5913f5f9e378a -->
+<!-- phil-dev source-sha256=6924c1190caba1a323c8e0bb66aac2dc3d303db3ae1ef17ea4bb0df345cf547a -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,92 @@
 Tous les changements notables de `phil/directory-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.5.0-alpha - 2027-01-01
+
+Les deux tables gagnent des colonnes, et les demandes ont leur
+propre table : voir
+[Mise à niveau depuis 0.4](doc/fr/installation.md#mise-à-niveau-depuis-04).
+
+### Ajouté
+
+- `ListingImporter` crée des fiches par lot avec les adresses, l'auteur et les dates qu'elles avaient ailleurs. Une clé
+  nomme chacune, pour qu'une importation se relance sans rien créer deux fois ; une fiche refusée laisse les autres.
+- Une fiche dit que ce qu'elle présente est fermé, depuis un jour quand il est connu : `Directory::close()`, `reopen()`,
+  et deux champs sur la page de ses rédacteurs. L'option `list_closed` d'un genre laisse les fermées hors de sa liste.
+- Un genre a ses propres champs (`fields`, avec `phil/custom-fields-bundle`), des catégories qui filtrent sa liste
+  (`categories`, avec `phil/taxonomy-bundle`) et des heures d'ouverture (`opening_hours`, avec
+  `phil/opening-hours-bundle`). Sans ces options, rien ne change et aucun de ces bundles n'est nécessaire.
+- `contact_details` d'un genre : la page d'une fiche montre son adresse postale et les moyens de la joindre. C'est `false`
+  par défaut : les fiches déjà publiées peuvent contenir des coordonnées qu'aucune page ne montrait. Le formulaire dit ce
+  qu'il en est.
+- Une fiche est mise en ligne et retirée à un moment choisi avec `phil/scheduled-transitions-bundle`, prouvé sur MySQL et
+  PostgreSQL et documenté, avec la tâche de fond nécessaire.
+- Un administrateur refuse un brouillon avec un motif, `Directory::refuse()`, que son auteur et ses rédacteurs lisent sur
+  les pages de la fiche jusqu'à ce que le brouillon change.
+- Une fiche dit depuis quand elle est à jour : son auteur et ses rédacteurs la confirment avec un bouton, et sa page
+  montre la date.
+- `reports` d'un genre : une personne connectée signale qu'une fiche n'est plus à jour, avec `phil/moderation-bundle`, dont
+  les modérateurs la cachent et la rétablissent sans toucher au choix de son auteur.
+- `claims` d'un genre : une personne connectée dit qu'une fiche est la sienne et ce qui le prouve ; un administrateur en
+  fait une rédactrice ou la propriétaire, ou refuse avec un motif. Avant de donner la fiche à une propriétaire,
+  l'administrateur dit si son auteur reste rédacteur ou n'y a plus accès.
+- `claim_proof_months`, 6 par défaut : combien de mois la preuve d'une demande et le motif d'un refus restent après la
+  réponse, pour que les administrateurs règlent un désaccord. La commande `phil:directory:purge-claims`, à lancer chaque
+  nuit, les efface ensuite ; la réponse et sa date restent.
+- `contacts` d'un genre : une fiche a plusieurs cartes de contact, une par personne ou par rôle, dans l'ordre que choisit
+  son auteur, chacune réservée tant qu'elle n'est pas rendue publique. `phil/privacy-bundle` exporte une carte à sa
+  personne et l'efface de toutes les versions.
+- `prices` d'un genre, avec `phil/money-bundle` : des prix nommés, chacun un montant exact avec sa devise ou gratuit, et
+  une note.
+- `nearby` d'un genre : ses fiches par distance. Le navigateur les trie depuis la position de la personne, qui n'est jamais
+  envoyée ; avec un géocodeur, le serveur les trie depuis une ville.
+- Les événements `DraftRefused`, `ListingClaimed` et `ClaimDecided`, pour qu'une application prévienne les personnes.
+- `Listing::createdAt()` : quand une fiche a été rédigée, gardé à partir de cette version.
+
+### Corrigé
+
+- Une adresse qu'une autre fiche a déjà est refusée au champ de l'adresse, dans la langue de la personne, et par
+  l'historique quand un brouillon est publié trop tard. La page montrait en haut un message anglais avec un identifiant
+  interne, et la publication répondait par une erreur 403.
+- La page d'une fiche retirée est introuvable : elle répondait par une erreur 500.
+- Une fiche que son auteur rend joignable seulement par son adresse n'est plus trouvée par la recherche de
+  `phil/search-bundle`.
+- `ListingVoter` dit pourquoi il refuse, dans le profileur et dans le message d'un accès refusé.
+- Un nom ou une adresse de plus de 255 caractères, et l'identifiant d'un rédacteur de plus de 255 octets, sont refusés
+  sur leur propre champ du formulaire, dans la langue de la personne. La page montrait en haut le message anglais du
+  modèle.
+- Qui écrit une version sous un identifiant de plus de 255 caractères est refusé avec un message, avant la base.
+- Un numéro de page trop grand pour un entier dans l'adresse, `?page=99999999999999999999`, se lit de nouveau comme la
+  page la plus lointaine : le Serializer de Symfony 8.2.3 le refuse, et la première page s'affichait.
+
+### Modifié
+
+- Les dépendances de développement nomment `phil/custom-fields`, `phil/instant-messenger`, `phil/money`,
+  `phil/opening-hours`, `phil/resource`, `phil/url` et `phil/ux-kit-bundle`, dont se servent les essais des nouvelles
+  options.
+- **Une nouvelle fiche n'est pas listée** : seul qui a son adresse la trouve, jusqu'à ce que son auteur en décide
+  autrement. Un genre qui ne liste que des commerces garde l'ancien comportement avec `listed: true`. Les fiches déjà
+  écrites ne changent pas.
+- `ImportedListing::$indexing` vaut `null` par défaut, pour ce qu'a une nouvelle fiche de son genre : une importation de
+  pages qui étaient publiques nomme `Indexing::Listed`.
+- Déclare `ext-ctype`, qui lit le numéro de page de la chaîne de requête, et `ext-mbstring`, qui compte les caractères de
+  ce qu'une personne écrit.
+- Exige `symfony/translation-contracts` : les formulaires traduisent les erreurs qu'ils ajoutent.
+- Accepte `phil/ddd-bundle` 0.7, la version mineure qu'ouvre sa branche principale, ainsi que 0.5 et 0.6.
+- Exige `psr/clock`, `psr/event-dispatcher`, `symfony/console` et `symfony/workflow`.
+- L'exportation de `phil/privacy-bundle` dit si une fiche est fermée, et depuis quand, si elle est cachée, quand
+  elle a été confirmée, pourquoi une version a été refusée, et les demandes de la personne. Son effacement supprime les
+  demandes.
+- Le constructeur de `DirectoryRoutes` prend les cinq nouveaux mots des adresses, que `words` nomme : `refuse`, `confirm`,
+  `claim`, `claims` et `nearby`.
+- Le constructeur de `Directory` prend un `ContentPublisher` et une horloge : une application qui le construit à la main,
+  plutôt que par le conteneur, les donne.
+
+### Sécurité
+
+- Exige `phil/content-bundle` 0.7.0-alpha, sa dernière version de sécurité ; les versions antérieures ne sont plus
+  acceptées.
 
 ## 0.4.2-alpha - 2026-12-29
 

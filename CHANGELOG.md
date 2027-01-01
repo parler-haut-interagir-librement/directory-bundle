@@ -6,6 +6,87 @@ All notable changes to `phil/directory-bundle` will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.5.0-alpha - 2027-01-01
+
+The two tables gain columns, and the claims have a
+table of their own: see
+[Upgrading from 0.4](doc/installation.md#upgrading-from-04).
+
+### Added
+
+- `ListingImporter` creates listings in a batch with the addresses, the author and the dates they had elsewhere. A key
+  names each one, so that an import runs again without creating anything twice; one refused leaves the others.
+- A listing says that what it lists is closed, since a day when that is known: `Directory::close()`, `reopen()`, and two
+  fields on the page of its editors. The option `list_closed` of a genre leaves the closed ones out of its list.
+- A genre has fields of its own (`fields`, with `phil/custom-fields-bundle`), categories its list is filtered by
+  (`categories`, with `phil/taxonomy-bundle`) and opening hours (`opening_hours`, with `phil/opening-hours-bundle`).
+  Without these options, nothing changes and none of these bundles is needed.
+- `contact_details` of a genre: the page of a listing shows its postal address and how to reach it. It is `false` by
+  default: the listings already published may hold details no page showed. The form says which it is.
+- A listing goes online and offline at a set moment with `phil/scheduled-transitions-bundle`, proven on MySQL and
+  PostgreSQL and documented, with the background task it needs.
+- An administrator refuses a draft with a reason, `Directory::refuse()`, which its author and its editors read on the
+  pages of the listing until the draft changes.
+- A listing says since when it is up to date: its author and its editors confirm it with a button, and its page shows
+  the date.
+- `reports` of a genre: someone signed in reports a listing as out of date, with `phil/moderation-bundle`, whose
+  moderators hide it and restore it without touching the choice of its author.
+- `claims` of a genre: someone signed in says that a listing is theirs and what proves it; an administrator makes them an
+  editor or the owner, or refuses with a reason. Before giving the listing to an owner, the administrator says whether
+  its author stays an editor or no longer has access.
+- `claim_proof_months`, 6 by default: how long the proof of a claim and the reason of a refusal stay after the answer, for
+  the administrators to settle a disagreement. The command `phil:directory:purge-claims`, to run every night, then deletes
+  them; the answer and its date remain.
+- `contacts` of a genre: a listing has several contact cards, one per person or role, in the order its author chooses,
+  each reserved unless it is made public. `phil/privacy-bundle` exports a card to its person and erases it from every
+  version.
+- `prices` of a genre, with `phil/money-bundle`: named prices, each an exact amount with its currency or free, and a
+  note.
+- `nearby` of a genre: its listings by distance. The browser sorts them from the visitor's position, which is never
+  sent; with a geocoder, the server sorts them from a city.
+- The events `DraftRefused`, `ListingClaimed` and `ClaimDecided`, for an application to tell people.
+- `Listing::createdAt()`: when a listing was first written, kept from this version on.
+
+### Fixed
+
+- An address another listing already has is refused on the field of the address, in the reader's language, and by the
+  history when a draft is published too late. The page showed an English message with an internal identifier at its top,
+  and the publication answered with an error 403.
+- The page of a listing taken offline is not found: it answered with an error 500.
+- A listing its author made reachable only by its address is no longer found by the search of `phil/search-bundle`.
+- `ListingVoter` says why it refuses, in the profiler and in the message of an access denied.
+- A name or an address of more than 255 characters, and an editor's identifier of more than 255 bytes, are refused on
+  their own field of the form, in the reader's language. The page showed the English message of the model at its top.
+- Whoever writes a version under an identifier of more than 255 characters is refused with a message, before the
+  database.
+- A page number of the query string too large for an integer, `?page=99999999999999999999`, reads as the furthest page
+  again: the Serializer of Symfony 8.2.3 refuses it, and the first page was shown.
+
+### Changed
+
+- The development requirements name `phil/custom-fields`, `phil/instant-messenger`, `phil/money`, `phil/opening-hours`,
+  `phil/resource`, `phil/url` and `phil/ux-kit-bundle`, which the tests of the new options use.
+- **A new listing is unlisted**: only those who have its address find it, until its author decides otherwise. A genre
+  that lists businesses only keeps the former behavior with `listed: true`. The listings already written do not change.
+- `ImportedListing::$indexing` is `null` by default, for what a new listing of its genre has: an import of pages that
+  were public names `Indexing::Listed`.
+- Declares `ext-ctype`, which reads the page number of the query string, and `ext-mbstring`, which counts the characters
+  of what a person writes.
+- Requires `symfony/translation-contracts`: the forms translate the errors they add.
+- Accepts `phil/ddd-bundle` 0.7, the minor version its main branch opens, as well as 0.5 and 0.6.
+- Requires `psr/clock`, `psr/event-dispatcher`, `symfony/console` and `symfony/workflow`.
+- The export of `phil/privacy-bundle` says whether a listing is closed, and since when, whether it is
+  hidden, when it was confirmed, why a version was refused, and the claims of the person. Its erasure deletes the
+  claims.
+- The constructor of `DirectoryRoutes` takes the five new words of the addresses, which `words` names: `refuse`,
+  `confirm`, `claim`, `claims` and `nearby`.
+- The constructor of `Directory` takes a `ContentPublisher` and a clock: an application that builds it by hand, rather
+  than from the container, gives them.
+
+### Security
+
+- Requires `phil/content-bundle` 0.7.0-alpha, its latest security release; earlier versions are no longer accepted.
+
 ## 0.4.2-alpha - 2026-12-29
 
 ### Security
@@ -153,8 +234,8 @@ Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) princi
 
 ### Changed
 
-- Accepts `phil/ddd-bundle` 0.2 as well as 0.1 (`^0.1@dev || ^0.2@dev`), so that it installs beside the typed identifiers in
-  controllers and the Serializer.
+- Accepts `phil/ddd-bundle` 0.2 as well as 0.1 (`^0.1@dev || ^0.2@dev`), so that it installs beside the typed
+  identifiers in controllers and the Serializer.
 
 ## 0.2.1-alpha - 2026-11-25
 

@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Phil\DirectoryBundle\Domain\Model;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\ORM\Mapping as ORM;
 use Override;
 use Phil\ContentBundle\Domain\Content\AbstractContentRoot;
+use Phil\DirectoryBundle\Domain\Enum\FormerAuthor;
 use Phil\DirectoryBundle\Domain\Exception\ListingRefused;
 use Phil\DirectoryBundle\Domain\ValueObject\ListingId;
 use Phil\IndexingConsent\Contract\HasIndexingConsent;
@@ -21,13 +24,19 @@ use Phil\IndexingConsent\Reader;
  * Who finds it is the choice of its author, as phil/indexing-consent names it: listed everywhere, kept out of search
  * engines, or reachable only by its address. The choice takes effect at once, without waiting for a publication; it is
  * kept as its value and as whether the site lists the listing, the two fields a query of published rows filters on.
+ *
+ * What it lists may close: the listing says so, and since when if that is known, at once as well. Whoever writes it says
+ * when they last found it true, and the moderation may hide it.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'phil_directory_listing')]
 #[ORM\Index(name: 'phil_directory_listing_genre', columns: ['genre'])]
+#[ORM\UniqueConstraint(name: 'phil_directory_listing_import', columns: ['import_key'])]
 final class Listing extends AbstractContentRoot implements HasIndexingConsent
 {
     public const int MAX_EDITORS = 50;
+
+    public const int MAX_USER_BYTES = 255;
 
     #[ORM\Id]
     #[ORM\Column(name: 'id')]
@@ -49,6 +58,24 @@ final class Listing extends AbstractContentRoot implements HasIndexingConsent
     #[ORM\Column(name: 'site_listed', options: ['default' => true])]
     private bool $siteListed = true;
 
+    #[ORM\Column(name: 'closed', options: ['default' => false])]
+    private bool $closed = false;
+
+    #[ORM\Column(name: 'closed_on', type: 'date_immutable', nullable: true)]
+    private ?DateTimeImmutable $closedOn = null;
+
+    #[ORM\Column(name: 'created_at', type: 'datetime_utc_immutable', nullable: true)]
+    private ?DateTimeImmutable $createdAt = null;
+
+    #[ORM\Column(name: 'hidden', options: ['default' => false])]
+    private bool $hidden = false;
+
+    #[ORM\Column(name: 'confirmed_at', type: 'datetime_utc_immutable', nullable: true)]
+    private ?DateTimeImmutable $confirmedAt = null;
+
+    #[ORM\Column(name: 'import_key', length: 255, nullable: true)]
+    private ?string $importKey = null;
+
     public function __construct()
     {
         $this->id = ListingId::generate();
@@ -66,16 +93,105 @@ final class Listing extends AbstractContentRoot implements HasIndexingConsent
     }
 
     /**
-     * Puts a new listing in its genre and names its author, once.
+     * Puts a new listing in its genre and names its author, once; an imported listing may have none.
      */
-    public function assign(string $genre, string $author): void
+    public function assign(string $genre, ?string $author, ?DateTimeImmutable $createdAt = null): void
     {
         if (null !== $this->genre) {
             throw ListingRefused::because('A listing is put in its genre once.');
         }
 
         $this->genre = self::genreKey($genre);
-        $this->author = $this->user($author);
+        $this->author = null === $author ? null : $this->user($author);
+        $this->createdAt = $createdAt?->setTimezone(new DateTimeZone('UTC'));
+    }
+
+    /**
+     * Keeps what named the listing where it was imported from.
+     */
+    public function importedAs(string $key): void
+    {
+        if (1 !== preg_match('/^[\x21-\x7e]{1,255}$/D', $key)) {
+            throw ListingRefused::because('The key of an imported listing is 1 to 255 visible ASCII characters, without spaces.');
+        }
+
+        $this->importKey = $key;
+    }
+
+    public function importKey(): ?string
+    {
+        return $this->importKey;
+    }
+
+    /**
+     * When the listing was first written; `null` for one written before this was kept.
+     */
+    public function createdAt(): ?DateTimeImmutable
+    {
+        return $this->createdAt;
+    }
+
+    /**
+     * Says that what it lists is closed, since a day of the calendar when that is known.
+     */
+    public function close(?DateTimeImmutable $on = null): void
+    {
+        $this->closed = true;
+        $this->closedOn = $on instanceof DateTimeImmutable ? new DateTimeImmutable($on->format('Y-m-d')) : null;
+    }
+
+    public function reopen(): void
+    {
+        $this->closed = false;
+        $this->closedOn = null;
+    }
+
+    public function isClosed(): bool
+    {
+        return $this->closed;
+    }
+
+    /**
+     * The day it closed, at midnight; `null` when it is open, or closed on a day nobody knows.
+     */
+    public function closedOn(): ?DateTimeImmutable
+    {
+        return $this->closedOn;
+    }
+
+    /**
+     * Takes the listing away from everyone but those who write it, as the moderation decides. The choice of its author
+     * — who finds it — is left as it is, for when it is shown again.
+     */
+    public function hide(): void
+    {
+        $this->hidden = true;
+    }
+
+    public function unhide(): void
+    {
+        $this->hidden = false;
+    }
+
+    public function isHidden(): bool
+    {
+        return $this->hidden;
+    }
+
+    /**
+     * Says that what the listing tells is still true.
+     */
+    public function confirm(DateTimeImmutable $now): void
+    {
+        $this->confirmedAt = $now->setTimezone(new DateTimeZone('UTC'));
+    }
+
+    /**
+     * When its author or an editor last said that it is still true; `null` when none did.
+     */
+    public function confirmedAt(): ?DateTimeImmutable
+    {
+        return $this->confirmedAt;
     }
 
     #[Override]
@@ -141,7 +257,7 @@ final class Listing extends AbstractContentRoot implements HasIndexingConsent
         }
 
         if (\count($this->editors) >= self::MAX_EDITORS) {
-            throw ListingRefused::because(\sprintf('A listing has %d editors at most.', self::MAX_EDITORS));
+            throw $this->tooManyEditors();
         }
 
         $this->editors[] = $user;
@@ -150,6 +266,39 @@ final class Listing extends AbstractContentRoot implements HasIndexingConsent
     public function removeEditor(string $user): void
     {
         $this->editors = array_values(array_filter($this->editors, static fn (string $editor): bool => $editor !== $user));
+    }
+
+    /**
+     * Gives the listing to another author.
+     *
+     * @param ?FormerAuthor $former what becomes of the one before; `null` only when there is none
+     *
+     * @throws ListingRefused when nobody said it, or when the one before would be an editor too many
+     */
+    public function handOver(string $user, ?FormerAuthor $former): void
+    {
+        $user = $this->user($user);
+
+        if ($user === $this->author) {
+            return;
+        }
+
+        if (null !== $this->author && !$former instanceof FormerAuthor) {
+            throw ListingRefused::because('The listing has an author: say what becomes of them.');
+        }
+
+        $editors = array_values(array_diff($this->editors, [$user]));
+
+        if (null !== $this->author && FormerAuthor::Editor === $former) {
+            $editors[] = $this->author;
+        }
+
+        if (\count($editors) > self::MAX_EDITORS) {
+            throw $this->tooManyEditors();
+        }
+
+        $this->author = $user;
+        $this->editors = $editors;
     }
 
     /**
@@ -182,11 +331,24 @@ final class Listing extends AbstractContentRoot implements HasIndexingConsent
         return $genre;
     }
 
+    /**
+     * @throws ListingRefused when a user is not named by 1 to `MAX_USER_BYTES` bytes
+     */
+    public static function checkUser(string $user): void
+    {
+        if ('' === trim($user) || \strlen($user) > self::MAX_USER_BYTES) {
+            throw ListingRefused::because(\sprintf('A user is named by an identifier of 1 to %d bytes.', self::MAX_USER_BYTES));
+        }
+    }
+
+    private function tooManyEditors(): ListingRefused
+    {
+        return ListingRefused::because(\sprintf('A listing has %d editors at most.', self::MAX_EDITORS));
+    }
+
     private function user(string $user): string
     {
-        if ('' === trim($user) || \strlen($user) > 255) {
-            throw ListingRefused::because('A user is named by an identifier of 1 to 255 bytes.');
-        }
+        self::checkUser($user);
 
         return $user;
     }

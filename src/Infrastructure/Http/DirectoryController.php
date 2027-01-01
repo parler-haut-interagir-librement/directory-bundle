@@ -4,14 +4,23 @@ declare(strict_types=1);
 
 namespace Phil\DirectoryBundle\Infrastructure\Http;
 
+use DateTimeImmutable;
+use Phil\Address\AddressArray;
+use Phil\Contact\ContactCardArray;
+use Phil\ContentBundle\Domain\Exception\SlugTaken;
 use Phil\ContentBundle\Domain\ValueObject\ContentReference;
 use Phil\Ddd\Exception\DomainError;
 use Phil\DirectoryBundle\Application\Actor;
 use Phil\DirectoryBundle\Application\Directory;
+use Phil\DirectoryBundle\Application\GenreData;
 use Phil\DirectoryBundle\Application\Genres;
+use Phil\DirectoryBundle\Application\ListingCategory;
+use Phil\DirectoryBundle\Domain\Exception\ListingRefused;
 use Phil\DirectoryBundle\Domain\Model\Listing;
 use Phil\DirectoryBundle\Infrastructure\Form\EditorsType;
+use Phil\DirectoryBundle\Infrastructure\Form\FormErrors;
 use Phil\DirectoryBundle\Infrastructure\Form\ListingType;
+use Phil\DirectoryBundle\Infrastructure\Form\WordsType;
 use Phil\DirectoryBundle\Infrastructure\Routing\DirectoryRoutes;
 use Phil\DirectoryBundle\Infrastructure\Security\Actors;
 use Phil\IndexingConsent\Indexing;
@@ -29,11 +38,12 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Serializer\Normalizer\AbstractNormalizer;
+use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Environment;
 
 /**
  * The pages of a genre: its listings, a listing, the forms that add and change one, its editors and who finds it, its
- * history, and the publication of its draft. The genre comes with the route, from `DirectoryRoutes`.
+ * history, and the answer to its draft. The genre comes with the route, from `DirectoryRoutes`.
  *
  * The page of a listing its author withdrew from search engines tells robots `noindex, noarchive`, in its
  * `X-Robots-Tag` header and its `<meta name="robots">`, and carries the choice under
@@ -41,6 +51,8 @@ use Twig\Environment;
  */
 final readonly class DirectoryController
 {
+    private FormErrors $errors;
+
     public function __construct(
         private Directory $directory,
         private Genres $genres,
@@ -48,24 +60,34 @@ final readonly class DirectoryController
         private FormFactoryInterface $forms,
         private Environment $twig,
         private UrlGeneratorInterface $urls,
+        private GenreData $genreData = new GenreData(),
         private int $pageSize = 50,
+        ?TranslatorInterface $translator = null,
     ) {
+        $this->errors = new FormErrors($translator);
     }
 
     /**
-     * A page of the listings of a genre, `?page=2` and after, read by `PageQuery`; a page past the last is not found.
+     * A page of the listings of a genre, `?page=2` and after, read by `PageQuery`; a page past the last is not found. A
+     * genre with categories is listed by one of them with `?category=`, by its key; one it does not have is not found.
      */
     public function index(string $genre, Request $request, #[MapQueryString(serializationContext: [AbstractNormalizer::SKIP_INVALID_ATTRIBUTES => true])] PageQuery $query): Response
     {
         $page = $query->page;
-        $listings = $this->directory->published($genre, $request->getLocale(), ($page - 1) * $this->pageSize, $this->pageSize + 1);
+        $declared = $this->genres->get($genre);
+        $categories = $this->genreData->allCategories($declared, $request->getLocale());
+        $category = null === $declared->categories || null === $query->category ? null : array_find($categories, static fn (ListingCategory $category): bool => $category->key === $query->category)
+            ?? throw new NotFoundHttpException(\sprintf('The genre "%s" has no category "%s".', $genre, $query->category));
+        $listings = $this->directory->published($genre, $request->getLocale(), ($page - 1) * $this->pageSize, $this->pageSize + 1, category: $category?->key, withClosed: $declared->listClosed);
 
         if ($page > 1 && [] === $listings) {
             throw new NotFoundHttpException(\sprintf('The genre "%s" has no page %d.', $genre, $page));
         }
 
         return $this->render('index', [
-            'genre' => $this->genres->get($genre),
+            'genre' => $declared,
+            'categories' => $categories,
+            'category' => $category,
             'listings' => \array_slice($listings, 0, $this->pageSize),
             'page' => $page,
             'next' => \count($listings) > $this->pageSize,
@@ -83,12 +105,20 @@ final readonly class DirectoryController
         // The choice of the author is carried by the request, for whatever else reads the page: its structured data.
         $indexing = $page->listing->indexing();
         $request->attributes->set(IndexingPolicy::REQUEST_ATTRIBUTE, $indexing);
+        $declared = $this->genres->get($genre);
         $response = $this->render('show', [
-            'genre' => $this->genres->get($genre),
+            'genre' => $declared,
             'page' => $page,
             'listing' => $page->listing,
             'data' => $page->data,
             'related' => $this->directory->related($page->reference, $request->getLocale()),
+            'fields' => $this->genreData->fields($declared, $page->data),
+            'categories' => $this->genreData->categories($declared, $page->reference, $page->data, $request->getLocale()),
+            'hours' => $this->genreData->hours($declared, $page->data),
+            'contacts' => $this->genreData->contacts($declared, $page->data),
+            'prices' => $this->genreData->prices($declared, $page->data),
+            'address' => $declared->contactDetails && isset($page->data['address']) ? AddressArray::to($page->data['address']) : null,
+            'contact' => $declared->contactDetails && isset($page->data['contact']) ? ContactCardArray::to($page->data['contact']) : null,
             'robots' => $indexing->robots(),
         ]);
 
@@ -102,13 +132,15 @@ final readonly class DirectoryController
     public function new(string $genre, Request $request): Response
     {
         $actor = $this->signedIn();
-        $form = $this->forms->create(ListingType::class, null, ['relations' => $this->relations($genre, $request->getLocale())])->handleRequest($request);
+        $form = $this->forms->create(ListingType::class, null, $this->genreOptions($genre, $request->getLocale()) + ['relations' => $this->relations($genre, $request->getLocale())])->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
             try {
                 $reference = $this->directory->create($genre, $request->getLocale(), ListingType::toContent($this->data($form)), $actor);
 
                 return new RedirectResponse($this->route($genre, 'edit', ['id' => $reference->resourceId]));
+            } catch (SlugTaken) {
+                $form->get('slug')->addError($this->errors->error('phil_directory.slug_taken'));
             } catch (DomainError $refused) {
                 $form->addError(new FormError($refused->getMessage()));
             }
@@ -127,19 +159,32 @@ final readonly class DirectoryController
         }
 
         $draft = $this->draft($reference, $request->getLocale());
-        $form = $this->forms->create(ListingType::class, ListingType::fromContent($draft), ['relations' => $this->relations($genre, $request->getLocale(), $id, \is_array($draft['related'] ?? null) ? $draft['related'] : [])])->handleRequest($request);
+        $declared = $this->genres->get($genre);
+        // A category merged into another since the draft was written is replaced by the one that took its place.
+        $draft['categories'] = array_column($this->genreData->categories($declared, $reference, $draft, $request->getLocale()), 'id');
+        $form = $this->forms->create(ListingType::class, ListingType::fromContent($draft, $declared), $this->genreOptions($genre, $request->getLocale()) + ['relations' => $this->relations($genre, $request->getLocale(), $id, \is_array($draft['related'] ?? null) ? $draft['related'] : [])])->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
             try {
                 $this->directory->edit($reference, $request->getLocale(), ListingType::toContent($this->data($form)), $actor);
 
                 return new RedirectResponse($this->route($genre, 'edit', ['id' => $id]));
+            } catch (SlugTaken) {
+                $form->get('slug')->addError($this->errors->error('phil_directory.slug_taken'));
             } catch (DomainError $refused) {
                 $form->addError(new FormError($refused->getMessage()));
             }
         }
 
-        return $this->render('form', ['genre' => $this->genres->get($genre), 'form' => $form->createView(), 'listing' => $listing, 'id' => $id], $form);
+        return $this->render('form', [
+            'genre' => $this->genres->get($genre),
+            'form' => $form->createView(),
+            'listing' => $listing,
+            'id' => $id,
+            'refusal' => $this->directory->refusal($reference, $request->getLocale()),
+            'online' => $this->directory->isOnline($reference, $request->getLocale()),
+            'confirm' => $this->confirmation('confirm')->createView(),
+        ], $form);
     }
 
     public function editors(string $genre, string $id, Request $request): Response
@@ -151,7 +196,13 @@ final readonly class DirectoryController
             throw new AccessDeniedHttpException('Only the author of a listing and the administrators name its editors.');
         }
 
-        $form = $this->forms->create(EditorsType::class, null, ['editors' => $listing->editors(), 'indexing' => $listing->indexing()])->handleRequest($request);
+        $form = $this->forms->create(EditorsType::class, null, [
+            'editors' => $listing->editors(),
+            'indexing' => $listing->indexing(),
+            'closed' => $listing->isClosed(),
+            'closed_on' => $listing->closedOn(),
+            'latest_closing' => $this->directory->latestClosing(),
+        ])->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
             try {
@@ -174,21 +225,13 @@ final readonly class DirectoryController
             throw new AccessDeniedHttpException('Only the author of a listing, its editors and the administrators read its history.');
         }
 
-        $publish = $this->publishForm();
-
-        return $this->render('history', [
-            'genre' => $this->genres->get($genre),
-            'listing' => $listing,
-            'id' => $id,
-            'versions' => $this->directory->history($reference, $request->getLocale()),
-            'publish' => $publish->createView(),
-        ]);
+        return $this->historyPage($genre, $reference, $listing, $request, $this->confirmation('publish'), $this->refusalForm());
     }
 
-    public function publish(string $genre, string $id, Request $request): RedirectResponse
+    public function publish(string $genre, string $id, Request $request): Response
     {
-        [$reference] = $this->listing($genre, $id);
-        $form = $this->publishForm()->handleRequest($request);
+        [$reference, $listing] = $this->listing($genre, $id);
+        $form = $this->confirmation('publish')->handleRequest($request);
 
         if (!$form->isSubmitted() || !$form->isValid()) {
             throw new AccessDeniedHttpException('A publication is asked by the form of the history.');
@@ -196,11 +239,99 @@ final readonly class DirectoryController
 
         try {
             $this->directory->publish($reference, $request->getLocale(), $this->actors->current());
+        } catch (SlugTaken) {
+            // Free when the draft was written, the address went to another listing since.
+            $form->addError($this->errors->error('phil_directory.slug_taken'));
+
+            return $this->historyPage($genre, $reference, $listing, $request, $form, $this->refusalForm());
         } catch (DomainError $domainError) {
             throw new AccessDeniedHttpException($domainError->getMessage(), $domainError);
         }
 
         return new RedirectResponse($this->route($genre, 'history', ['id' => $id]));
+    }
+
+    /**
+     * Answers the draft that waits with why it is not published.
+     */
+    public function refuse(string $genre, string $id, Request $request): Response
+    {
+        [$reference, $listing] = $this->listing($genre, $id);
+        $actor = $this->actors->current();
+
+        if (!$actor->admin) {
+            throw new AccessDeniedHttpException('Only an administrator refuses the draft of a listing.');
+        }
+
+        $form = $this->refusalForm()->handleRequest($request);
+
+        if ($form->isSubmitted() && !$form->isValid()) {
+            return $this->historyPage($genre, $reference, $listing, $request, $this->confirmation('publish'), $form);
+        }
+
+        $reason = $form->isSubmitted() ? $form->get('reason')->getData() : null;
+
+        if (\is_string($reason)) {
+            try {
+                $this->directory->refuse($reference, $request->getLocale(), $reason, $actor);
+            } catch (ListingRefused) {
+                // Published or withdrawn meanwhile: the history says where the listing stands.
+            }
+        }
+
+        return new RedirectResponse($this->route($genre, 'history', ['id' => $id]));
+    }
+
+    /**
+     * Says that what the listing tells is still true.
+     */
+    public function confirm(string $genre, string $id, Request $request): RedirectResponse
+    {
+        [$reference, $listing] = $this->listing($genre, $id);
+        $actor = $this->actors->current();
+        $form = $this->confirmation('confirm')->handleRequest($request);
+
+        if (!$this->directory->mayEdit($listing, $actor) || !$form->isSubmitted() || !$form->isValid()) {
+            throw new AccessDeniedHttpException('Only the author of a listing, its editors and the administrators say that it is still true, by the form of its page.');
+        }
+
+        $this->directory->confirm($reference, $actor);
+
+        return new RedirectResponse($this->route($genre, 'edit', ['id' => $id]));
+    }
+
+    /**
+     * @param FormInterface<mixed> $publish
+     * @param FormInterface<mixed> $refuse
+     */
+    private function historyPage(string $genre, ContentReference $reference, Listing $listing, Request $request, FormInterface $publish, FormInterface $refuse): Response
+    {
+        return $this->render('history', [
+            'genre' => $this->genres->get($genre),
+            'listing' => $listing,
+            'id' => $reference->resourceId,
+            'versions' => $this->directory->history($reference, $request->getLocale()),
+            'refusal' => $this->directory->refusal($reference, $request->getLocale()),
+            'publish' => $publish->createView(),
+            'refuse' => $refuse->createView(),
+        ], $publish->isSubmitted() ? $publish : $refuse);
+    }
+
+    /**
+     * The options of the listing's form for what its genre adds.
+     *
+     * @return array{fields: string|null, categories: array<string, string>, opening_hours: bool, contacts: bool, prices: bool}
+     */
+    private function genreOptions(string $genre, string $locale): array
+    {
+        $declared = $this->genres->get($genre);
+        $categories = [];
+
+        foreach ($this->genreData->allCategories($declared, $locale) as $category) {
+            $categories[$category->id] = str_repeat('— ', $category->depth).$category->name;
+        }
+
+        return ['fields' => $declared->fields, 'categories' => $categories, 'opening_hours' => $declared->openingHours, 'contacts' => $declared->contacts, 'prices' => $declared->prices];
     }
 
     /**
@@ -239,14 +370,23 @@ final readonly class DirectoryController
     }
 
     /**
-     * The form that asks for the publication of the latest version: a confirmation, protected against forgery when the
-     * application protects its forms.
+     * @return FormInterface<mixed>
+     */
+    private function refusalForm(): FormInterface
+    {
+        return $this->forms->createNamedBuilder('refuse', FormType::class)
+            ->add('reason', WordsType::class, ['label' => 'phil_directory.refusal_reason', 'help' => 'phil_directory.refusal_help'])
+            ->getForm();
+    }
+
+    /**
+     * A form of one button, protected against forgery when the application protects its forms.
      *
      * @return FormInterface<mixed>
      */
-    private function publishForm(): FormInterface
+    private function confirmation(string $name): FormInterface
     {
-        return $this->forms->createNamedBuilder('publish', FormType::class)->add('confirm', HiddenType::class, ['data' => '1'])->getForm();
+        return $this->forms->createNamedBuilder($name, FormType::class)->add('confirm', HiddenType::class)->getForm();
     }
 
     /**
@@ -258,12 +398,21 @@ final readonly class DirectoryController
         $remove = $data['remove'] ?? [];
         $indexing = $data['indexing'] ?? null;
 
-        if ($indexing instanceof Indexing && $indexing !== $this->directory->listing($reference)->indexing()) {
+        if ($indexing instanceof Indexing) {
             $this->directory->changeIndexing($reference, $indexing, $actor);
         }
 
-        if (\is_string($add) && '' !== trim($add)) {
-            $this->directory->addEditor($reference, trim($add), $actor);
+        $closed = $data['closed'] ?? null;
+        $closedOn = $data['closedOn'] ?? null;
+
+        if (true === $closed) {
+            $this->directory->close($reference, $closedOn instanceof DateTimeImmutable ? $closedOn : null, $actor);
+        } elseif (false === $closed) {
+            $this->directory->reopen($reference, $actor);
+        }
+
+        if (\is_string($add)) {
+            $this->directory->addEditor($reference, $add, $actor);
         }
 
         foreach (\is_array($remove) ? $remove : [] as $editor) {

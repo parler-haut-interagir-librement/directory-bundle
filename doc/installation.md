@@ -4,13 +4,21 @@
 |---|---|---|
 | PHP | 8.5 or later | The floor the bundle declares |
 | `phil/content-bundle` | ^0.1@dev | Listings are contents: versions, workflow, routes |
-| `phil/contact-bundle`, `phil/address-bundle`, `phil/geo-bundle` | ^0.1@dev | The contact card, the address and the position of a listing, their columns and form types |
+| `phil/contact-bundle`, `phil/address-bundle`, `phil/geo-bundle` | ^0.2.4@dev, ^0.2.5@dev, ^0.3.1@dev | The contact card, the address and the position of a listing, their columns and form types |
 | `phil/ddd-bundle` | ^0.1@dev | The identifier of a listing and its Doctrine type |
 | `phil/sitemap` | ^0.1@dev | The sitemap provider, collected when `phil/sitemap-bundle` is installed |
 | `phil/indexing-consent` | ^0.1@dev | Who finds a listing, as its author decides |
-| `doctrine/orm`, `doctrine/dbal` | ^3.7, ^4.5 | The two tables; the platform of the connection, which `BinaryKeysListener` reads |
+| `doctrine/orm`, `doctrine/dbal` | ^3.7, ^4.5 | The three tables; the platform of the connection, which `BinaryKeysListener` reads |
 | `symfony/form`, `symfony/routing`, `symfony/http-kernel` | ^8.2 | The forms, the routes and the controller |
+| `symfony/translation-contracts` | ^3.8 | The errors the forms add, in the reader's language |
 | `symfony/security-core` | ^8.2 | Who is signed in, and the voter |
+| `symfony/console` | ^8.2 | The command that deletes the old proofs of the claims ([Claims](claims-and-reports.md#what-a-claim-keeps)) |
+| `symfony/workflow`, `psr/clock`, `psr/event-dispatcher` | ^8.2.2, ^1.0, ^1.0 | The publication the categories follow; the date of a new listing; the events an application listens to |
+| `phil/custom-fields-bundle`, `phil/taxonomy-bundle`, `phil/opening-hours-bundle` | optional: ^0.2, ^0.2.2, ^0.2.2 | What a genre adds: fields, categories, opening hours ([Configuration](configuration.md#what-a-genre-adds)) |
+| `phil/money-bundle` | optional: ^0.2.3 | The prices of a genre ([Listings](listings.md#prices)) |
+| `phil/scheduled-transitions-bundle` | optional: ^0.3 | Listings published and withdrawn at a set moment ([Listings](listings.md#publishing-and-withdrawing-at-a-set-moment)) |
+| `phil/moderation-bundle` | optional: ^0.6 | Listings reported as out of date ([Reports](claims-and-reports.md#reports)) |
+| `phil/search-bundle` | optional: ^0.6 | The search of the site, which leaves the unlisted listings out |
 | `twig/twig` | ^3.21 | The pages |
 
 ```sh
@@ -58,8 +66,9 @@ collation.
 
 | Table | Columns in `utf8mb4_bin` on MySQL and MariaDB |
 |---|---|
-| `phil_directory_listing` | `genre`, `author` |
+| `phil_directory_listing` | `genre`, `author`, `import_key` |
 | `phil_directory_listing_dimension` | `edited_by` |
+| `phil_directory_claim` | `claimant` |
 
 On MySQL and MariaDB, these columns take the `utf8mb4` character set and the `utf8mb4_bin` collation, given the
 connection's platform: the default collation of MySQL 8, `utf8mb4_0900_ai_ci`, folds case and accents. PostgreSQL's
@@ -96,6 +105,120 @@ GROUP BY edited_by HAVING COUNT(DISTINCT CAST(edited_by AS BINARY)) > 1;
 
 Each line is one user under several spellings. Keep them apart when they are two users, or bring the rows to the
 spelling of the user identifier with an `UPDATE` before the migration.
+
+#### Upgrading from 0.4
+
+Version 0.5 adds six columns to the table of the listings and seven to the table of their rows, and creates the table of
+the claims, which stays empty until a genre turns [`claims`](claims-and-reports.md#claims) on. No row is rewritten.
+After `composer update`, with a backup of the database:
+
+```sh
+bin/console doctrine:migrations:diff      # writes the migration: read it
+bin/console doctrine:migrations:migrate
+bin/console cache:clear
+```
+
+Migrate before the new code answers visitors: it reads the new columns. The migration also holds what the new version of
+`phil/content-bundle` changes. By hand, per platform:
+
+```sql
+-- MySQL and MariaDB
+ALTER TABLE phil_directory_listing
+    ADD closed TINYINT DEFAULT 0 NOT NULL,
+    ADD closed_on DATE DEFAULT NULL,
+    ADD created_at DATETIME DEFAULT NULL,
+    ADD import_key VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
+    ADD hidden TINYINT DEFAULT 0 NOT NULL,
+    ADD confirmed_at DATETIME DEFAULT NULL;
+CREATE UNIQUE INDEX phil_directory_listing_import ON phil_directory_listing (import_key);
+ALTER TABLE phil_directory_listing_dimension
+    ADD fields JSON DEFAULT NULL,
+    ADD categories JSON DEFAULT NULL,
+    ADD opening_hours JSON DEFAULT NULL,
+    ADD contacts JSON DEFAULT NULL,
+    ADD prices JSON DEFAULT NULL,
+    ADD refusal_reason LONGTEXT DEFAULT NULL,
+    ADD refused_at DATETIME DEFAULT NULL;
+CREATE TABLE phil_directory_claim (
+    id BINARY(16) NOT NULL,
+    listing_id BINARY(16) NOT NULL,
+    claimant VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    status VARCHAR(16) NOT NULL,
+    waiting TINYINT DEFAULT NULL,
+    proof LONGTEXT DEFAULT NULL,
+    reason LONGTEXT DEFAULT NULL,
+    asked_at DATETIME NOT NULL,
+    decided_at DATETIME DEFAULT NULL,
+    PRIMARY KEY (id)
+);
+CREATE UNIQUE INDEX phil_directory_claim_person ON phil_directory_claim (listing_id, claimant, waiting);
+CREATE INDEX phil_directory_claim_claimant ON phil_directory_claim (claimant);
+CREATE INDEX phil_directory_claim_waiting ON phil_directory_claim (status, asked_at);
+CREATE INDEX phil_directory_claim_decided ON phil_directory_claim (decided_at);
+
+-- PostgreSQL
+ALTER TABLE phil_directory_listing
+    ADD closed BOOLEAN DEFAULT false NOT NULL,
+    ADD closed_on DATE DEFAULT NULL,
+    ADD created_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
+    ADD import_key VARCHAR(255) DEFAULT NULL,
+    ADD hidden BOOLEAN DEFAULT false NOT NULL,
+    ADD confirmed_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL;
+CREATE UNIQUE INDEX phil_directory_listing_import ON phil_directory_listing (import_key);
+ALTER TABLE phil_directory_listing_dimension
+    ADD fields JSON DEFAULT NULL,
+    ADD categories JSON DEFAULT NULL,
+    ADD opening_hours JSON DEFAULT NULL,
+    ADD contacts JSON DEFAULT NULL,
+    ADD prices JSON DEFAULT NULL,
+    ADD refusal_reason TEXT DEFAULT NULL,
+    ADD refused_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL;
+CREATE TABLE phil_directory_claim (
+    id UUID NOT NULL,
+    listing_id UUID NOT NULL,
+    claimant VARCHAR(255) NOT NULL,
+    status VARCHAR(16) NOT NULL,
+    waiting BOOLEAN DEFAULT NULL,
+    proof TEXT DEFAULT NULL,
+    reason TEXT DEFAULT NULL,
+    asked_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
+    decided_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
+    PRIMARY KEY (id)
+);
+CREATE UNIQUE INDEX phil_directory_claim_person ON phil_directory_claim (listing_id, claimant, waiting);
+CREATE INDEX phil_directory_claim_claimant ON phil_directory_claim (claimant);
+CREATE INDEX phil_directory_claim_waiting ON phil_directory_claim (status, asked_at);
+CREATE INDEX phil_directory_claim_decided ON phil_directory_claim (decided_at);
+
+-- SQLite
+ALTER TABLE phil_directory_listing ADD COLUMN closed BOOLEAN DEFAULT 0 NOT NULL;
+ALTER TABLE phil_directory_listing ADD COLUMN closed_on DATE DEFAULT NULL;
+ALTER TABLE phil_directory_listing ADD COLUMN created_at DATETIME DEFAULT NULL;
+ALTER TABLE phil_directory_listing ADD COLUMN import_key VARCHAR(255) DEFAULT NULL;
+CREATE UNIQUE INDEX phil_directory_listing_import ON phil_directory_listing (import_key);
+ALTER TABLE phil_directory_listing_dimension ADD COLUMN fields CLOB DEFAULT NULL;
+ALTER TABLE phil_directory_listing_dimension ADD COLUMN categories CLOB DEFAULT NULL;
+ALTER TABLE phil_directory_listing_dimension ADD COLUMN opening_hours CLOB DEFAULT NULL;
+ALTER TABLE phil_directory_listing_dimension ADD COLUMN contacts CLOB DEFAULT NULL;
+ALTER TABLE phil_directory_listing_dimension ADD COLUMN prices CLOB DEFAULT NULL;
+ALTER TABLE phil_directory_listing ADD COLUMN hidden BOOLEAN DEFAULT 0 NOT NULL;
+ALTER TABLE phil_directory_listing ADD COLUMN confirmed_at DATETIME DEFAULT NULL;
+ALTER TABLE phil_directory_listing_dimension ADD COLUMN refusal_reason CLOB DEFAULT NULL;
+ALTER TABLE phil_directory_listing_dimension ADD COLUMN refused_at DATETIME DEFAULT NULL;
+CREATE TABLE phil_directory_claim (id BLOB NOT NULL, listing_id BLOB NOT NULL, claimant VARCHAR(255) NOT NULL, status VARCHAR(16) NOT NULL, waiting BOOLEAN DEFAULT NULL, proof CLOB DEFAULT NULL, reason CLOB DEFAULT NULL, asked_at DATETIME NOT NULL, decided_at DATETIME DEFAULT NULL, PRIMARY KEY (id));
+CREATE UNIQUE INDEX phil_directory_claim_person ON phil_directory_claim (listing_id, claimant, waiting);
+CREATE INDEX phil_directory_claim_claimant ON phil_directory_claim (claimant);
+CREATE INDEX phil_directory_claim_waiting ON phil_directory_claim (status, asked_at);
+CREATE INDEX phil_directory_claim_decided ON phil_directory_claim (decided_at);
+```
+
+Existing listings are open, keep who finds them, and what the site shows does not change. Only a listing written after
+the upgrade is unlisted, unless its genre has [`listed: true`](configuration.md#what-a-genre-adds). Their `created_at`
+stays empty: nothing says when they were written.
+
+The page of a listing still shows neither its address nor how to reach it: a genre shows them with
+[`contact_details`](configuration.md#what-a-genre-adds). An application that overrides `show.html.twig` or
+`form.html.twig` compares its own with the new ones.
 
 ## Security
 

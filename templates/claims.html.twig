@@ -1,0 +1,38 @@
+{% extends '@PhilDirectory/layout.html.twig' %}
+{% trans_default_domain 'phil_directory' %}
+
+{% block title %}{{ 'phil_directory.claims'|trans }}{% endblock %}
+
+{% block body %}
+    <h1>{{ 'phil_directory.claims'|trans }}</h1>
+    {% if errors %}<div role="alert">{{ form_errors(errors) }}</div>{% endif %}
+    {% for waiting in claims %}
+        <section class="phil-directory-claim" aria-labelledby="phil-directory-claim-{{ waiting.claim.id }}">
+            <h2 id="phil-directory-claim-{{ waiting.claim.id }}"><a href="{{ path('phil_directory_' ~ genre.key ~ '_edit', {id: waiting.id}) }}">{{ waiting.title }}</a></h2>
+            <p>{{ 'phil_directory.claim_by'|trans({'%user%': waiting.claim.claimant, '%date%': waiting.claim.askedAt|date('Y-m-d')}) }}</p>
+            <p class="phil-directory-claim-proof">{{ waiting.claim.proof|nl2br }}</p>
+            {{ form_start(waiting.form, {action: path('phil_directory_' ~ genre.key ~ '_decide', {claim: waiting.claim.id}), attr: {'aria-labelledby': 'phil-directory-claim-' ~ waiting.claim.id}}) }}
+                {{ form_widget(waiting.form) }}
+            {{ form_end(waiting.form) }}
+        </section>
+    {% else %}
+        <p>{{ 'phil_directory.claims_none'|trans }}</p>
+    {% endfor %}
+    {% if answered %}
+        <section class="phil-directory-claims-answered" aria-labelledby="phil-directory-claims-answered">
+            <h2 id="phil-directory-claims-answered">{{ 'phil_directory.claims_answered'|trans }}</h2>
+            <p>{{ 'phil_directory.claims_answered_help'|trans({'%count%': proof_months}) }}</p>
+            <ul>
+                {% for decided in answered %}
+                    <li>
+                        <h3><a href="{{ path('phil_directory_' ~ genre.key ~ '_edit', {id: decided.id}) }}">{{ decided.title }}</a></h3>
+                        <p>{{ 'phil_directory.claim_by'|trans({'%user%': decided.claim.claimant, '%date%': decided.claim.askedAt|date('Y-m-d')}) }}</p>
+                        <p class="phil-directory-claim-proof">{{ decided.claim.proof|nl2br }}</p>
+                        <p>{{ ('phil_directory.claim_answer_' ~ decided.claim.status.value)|trans({'%date%': decided.claim.decidedAt|date('Y-m-d')}) }}</p>
+                        {% if decided.claim.reason %}<p class="phil-directory-claim-reason">{{ decided.claim.reason|nl2br }}</p>{% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% endif %}
+{% endblock %}

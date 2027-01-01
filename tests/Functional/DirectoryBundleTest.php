@@ -23,6 +23,7 @@ use Phil\DirectoryBundle\Domain\ValueObject\ListingId;
 use Phil\DirectoryBundle\Infrastructure\Doctrine\BinaryKeysListener;
 use Phil\DirectoryBundle\Infrastructure\Doctrine\DoctrineRelatedLookup;
 use Phil\DirectoryBundle\Infrastructure\Doctrine\DoctrineUserErasure;
+use Phil\DirectoryBundle\Infrastructure\Http\DirectoryController;
 use Phil\DirectoryBundle\Infrastructure\Privacy\DirectoryPrivacy;
 use Phil\DirectoryBundle\Infrastructure\Sitemap\DirectoryUrlProvider;
 use Phil\DirectoryBundle\PhilDirectoryBundle;
@@ -45,6 +46,8 @@ use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 
 #[CoversClass(PhilDirectoryBundle::class)]
+#[CoversClass(Directory::class)]
+#[CoversClass(DirectoryController::class)]
 final class DirectoryBundleTest extends WebTestCase
 {
     use AssertsRawErasure;
@@ -203,6 +206,60 @@ final class DirectoryBundleTest extends WebTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
+    public function testATextTooLongIsRefusedOnItsFieldInTheReadersLanguage(): void
+    {
+        $this->signIn('ada');
+        $this->client->request('GET', '/balados/ajouter');
+        $this->client->submitForm('Enregistrer', ['listing[excerptTitle]' => str_repeat('é', 256), 'listing[slug]' => str_repeat('a', 256)]);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame(
+            ["Le nom d'une fiche compte au plus 255 caractères.", "L'adresse d'une fiche compte au plus 255 caractères."],
+            $this->client->getCrawler()->filter('form ul li')->each(static fn (Crawler $error): string => $error->text()),
+        );
+
+        $this->client->submitForm('Enregistrer', ['listing[excerptTitle]' => str_repeat('é', 255), 'listing[slug]' => str_repeat('a', 255)]);
+        self::assertResponseRedirects();
+        $id = explode('/', (string) $this->client->getResponse()->headers->get('Location'))[2];
+
+        $this->client->request('GET', '/balados/'.$id.'/redacteurs');
+        $this->client->submitForm('Enregistrer', ['editors[add]' => str_repeat('é', 128)]);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame(['Cet identifiant est trop long.'], $this->client->getCrawler()->filter('form ul li')->each(static fn (Crawler $error): string => $error->text()));
+
+        $this->client->submitForm('Enregistrer', ['editors[add]' => str_repeat('é', 127).'a']);
+        self::assertResponseRedirects('/balados/'.$id.'/redacteurs');
+    }
+
+    /**
+     * The errors written next to a field.
+     *
+     * @return list<string>
+     */
+    private function errorsOf(string $field): array
+    {
+        return $this->client->getCrawler()->filter('#'.$field)->ancestors()->first()->filter('ul li')->each(static fn (Crawler $error): string => $error->text());
+    }
+
+    /**
+     * Two drafts ask for the same address; the second is published after the first took it.
+     */
+    public function testAnAddressTakenSinceTheDraftWasWrittenIsSaidOnTheHistory(): void
+    {
+        $directory = $this->service(Directory::class);
+        self::assertInstanceOf(Directory::class, $directory);
+        $first = $directory->create('podcast', 'fr', ['excerptTitle' => 'Un', 'slug' => 'le-meme'], new Actor('ada'));
+        $second = $directory->create('podcast', 'fr', ['excerptTitle' => 'Deux', 'slug' => 'le-meme'], new Actor('bob'));
+        $directory->publish($first, 'fr', new Actor('admin', true));
+
+        $this->signIn('admin', 'ROLE_ADMIN');
+        $this->client->request('GET', '/balados/'.$second->resourceId.'/historique');
+        $this->client->submitForm('Publier la dernière version');
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorTextContains('form[name="publish"]', 'Une autre fiche a déjà cette adresse.');
+        self::assertStringNotContainsString($first->resourceId, (string) $this->client->getResponse()->getContent());
+    }
+
     public function testTheSitemapAndTheRefusals(): void
     {
         $directory = $this->service(Directory::class);
@@ -235,7 +292,15 @@ final class DirectoryBundleTest extends WebTestCase
         $this->client->request('GET', '/balados/ajouter');
         $this->client->submitForm('Enregistrer', ['listing[excerptTitle]' => 'Doublon', 'listing[slug]' => 'zebre']);
         self::assertResponseStatusCodeSame(422);
-        self::assertSelectorExists('form ul li');
+        self::assertSame(['Une autre fiche a déjà cette adresse. Choisissez-en une autre.'], $this->errorsOf('listing_slug'), "On the field, in the reader's language, and nowhere else.");
+        self::assertCount(1, $this->client->getCrawler()->filter('form ul li'));
+
+        $second = $directory->create('podcast', 'fr', ['excerptTitle' => 'Autre', 'slug' => 'autre'], new Actor('ada'));
+        $this->client->request('GET', '/balados/'.$second->resourceId.'/modifier');
+        $this->client->submitForm('Enregistrer', ['listing[slug]' => 'zebre']);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame(['Une autre fiche a déjà cette adresse. Choisissez-en une autre.'], $this->errorsOf('listing_slug'));
+        self::assertStringNotContainsString($first->resourceId, (string) $this->client->getResponse()->getContent());
     }
 
     /**
@@ -365,8 +430,8 @@ final class DirectoryBundleTest extends WebTestCase
         self::assertSame('directory', $privacy->module()->value);
         self::assertSame(['listings', 'versions'], array_keys($export));
         self::assertEqualsCanonicalizing([
-            ['id' => $written->resourceId, 'genre' => 'podcast', 'role' => 'author', 'indexing' => 'listed'],
-            ['id' => $edited->resourceId, 'genre' => 'podcast', 'role' => 'editor', 'indexing' => 'listed'],
+            ['id' => $written->resourceId, 'genre' => 'podcast', 'role' => 'author', 'indexing' => 'listed', 'closed' => false, 'closedOn' => null, 'hidden' => false, 'confirmedAt' => null],
+            ['id' => $edited->resourceId, 'genre' => 'podcast', 'role' => 'editor', 'indexing' => 'listed', 'closed' => false, 'closedOn' => null, 'hidden' => false, 'confirmedAt' => null],
         ], $export['listings']);
         self::assertIsArray($export['versions']);
         $titles = [];
@@ -390,7 +455,7 @@ final class DirectoryBundleTest extends WebTestCase
         $report = $privacy->erase($ada);
 
         self::assertSame('directory', $report->module->value);
-        self::assertSame(['phil_directory_listing' => ErasureEffect::Redacted, 'phil_directory_listing_dimension' => ErasureEffect::Redacted], $report->effects);
+        self::assertSame(['phil_directory_listing' => ErasureEffect::Redacted, 'phil_directory_listing_dimension' => ErasureEffect::Redacted, 'phil_directory_claim' => ErasureEffect::Deleted], $report->effects);
         self::assertSame([], $privacy->export($ada));
         self::assertNull($directory->listing($written)->author());
         self::assertSame([], $directory->listing($edited)->editors());

@@ -12,12 +12,12 @@ return [
             // The page is brought back to the first by `max(1, …)`: a default of 0 or of 1 reads the same page.
             'DecrementInteger' => [
                 'ignoreSourceCodeByRegex' => [
-                    '.*public function __construct\\(int \\$page = 1\\).*',
+                    '.*public function __construct\\(int\\|string \\$page = 1, .*',
                 ],
             ],
         ],
     ],
-    'docs' => ['public' => true, 'words' => ['larp', 'larps', 'noarchive']],
+    'docs' => ['public' => true, 'words' => ['flushe', 'fusionneurs', 'geocoder', 'geocoders', 'géocodeur', 'géocodeurs', 'ipstack', 'larp', 'larps', 'noarchive', 'normaliseurs', 'RGPD']],
     'phpstan' => [
         // La dette de phil/dev-tools v2 : ce que ses règles relèvent et qui reste à corriger.
         'ignoreErrors' => [
@@ -27,6 +27,11 @@ return [
                 'identifier' => 'doctrine.columnType',
                 'path' => 'src/Domain/Model/Listing.php',
                 'count' => 2,
+            ],
+            [
+                'identifier' => 'doctrine.columnType',
+                'path' => 'src/Domain/Model/ListingClaim.php',
+                'count' => 4,
             ],
             // à corriger : API interne de PHPUnit à remplacer par une API publique.
             [
@@ -43,6 +48,7 @@ return [
                     'src/Domain/Capability/AddressCapable.php',
                     'src/Domain/Capability/ContactCapable.php',
                     'src/Domain/Capability/EditedByCapable.php',
+                    'src/Domain/Capability/GenreDataCapable.php',
                     'src/Domain/Capability/LocationCapable.php',
                     'src/Domain/Capability/RelatedCapable.php',
                 ],
@@ -75,6 +81,10 @@ return [
                 'PhilContentBundleApplication',
                 'PhilContentBundleInfrastructure',
                 'PhilContentBundle',
+                'PhilCustomFields',
+                'PhilCustomFieldsBundleDomain',
+                'PhilCustomFieldsBundleApplication',
+                'PhilCustomFieldsBundleInfrastructure',
                 'PhilDdd',
                 'PhilDddBundleApplication',
                 'PhilDddBundleInfrastructure',
@@ -88,9 +98,21 @@ return [
                 'PhilGeoBundle',
                 'PhilIndexingConsent',
                 'PhilLocaleDimensions',
+                'PhilModerationBundleDomain',
+                'PhilModerationBundleApplication',
+                'PhilMoney',
+                'PhilMoneyBundleApplication',
+                'PhilMoneyBundleInfrastructure',
+                'PhilOpeningHours',
+                'PhilOpeningHoursBundleInfrastructure',
                 'PhilPrivacyBundleDomain',
                 'PhilPrivacyBundleApplication',
+                'PhilResource',
+                'PhilSearchBundleDomain',
+                'PhilSearchBundleApplication',
                 'PhilSitemap',
+                'PhilTaxonomyBundleDomain',
+                'PhilTaxonomyBundleApplication',
             ],
         ],
     ],
